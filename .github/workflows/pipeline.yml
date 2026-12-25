@@ -1,0 +1,108 @@
+name: SuperKart MLOps Pipeline
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "model/**"
+      - "**.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  register-data:
+    name: 1. Data registration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Validate and register dataset
+        run: python src/data_register.py
+
+  data-prep:
+    name: 2. Data preparation
+    needs: register-data
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Clean data and create train/test splits
+        run: python src/data_prep.py
+      - name: Upload train/test splits as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: train-test-data
+          path: data/processed/
+          retention-days: 7
+
+  model-training:
+    name: 3. Model training & tracking
+    needs: data-prep
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Download train/test splits
+        uses: actions/download-artifact@v4
+        with:
+          name: train-test-data
+          path: data/processed/
+      - name: Tune, evaluate and save best model (MLflow)
+        run: python src/train.py
+      - name: Upload model
+        uses: actions/upload-artifact@v4
+        with:
+          name: best-model
+          path: model/
+      - name: Upload MLflow tracking data
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlflow-runs
+          path: mlruns/
+          retention-days: 7
+
+  commit-model:
+    name: 4. Push model to main
+    needs: model-training
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download trained model
+        uses: actions/download-artifact@v4
+        with:
+          name: best-model
+          path: model/
+      - name: Commit and push model to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add model/
+          if git diff --cached --quiet; then
+            echo "Model unchanged; nothing to commit."
+          else
+            git commit -m "Update trained model from run ${{ github.run_number }} [skip ci]"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi

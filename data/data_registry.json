@@ -1,0 +1,21 @@
+{
+  "dataset": "SuperKart.csv",
+  "path": "data/SuperKart.csv",
+  "registered_at_utc": "2026-12-25T10:20:50+00:00",
+  "rows": 8763,
+  "columns": [
+    "Product_Id",
+    "Product_Weight",
+    "Product_Sugar_Content",
+    "Product_Allocated_Area",
+    "Product_Type",
+    "Product_MRP",
+    "Store_Id",
+    "Store_Establishment_Year",
+    "Store_Size",
+    "Store_Location_City_Type",
+    "Store_Type",
+    "Product_Store_Sales_Total"
+  ],
+  "target": "Product_Store_Sales_Total"
+}
